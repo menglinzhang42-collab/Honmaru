@@ -1,0 +1,60 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>本丸收集簿</title><style>*{box-sizing:border-box}body{margin:0;background:#f5f0e5;color:#38352e;font:16px system-ui,sans-serif}main{max-width:960px;margin:auto;padding:24px}header{text-align:center;padding:24px;border-bottom:1px solid #b39a65}h1{letter-spacing:.25em;font-family:serif}small{color:#766b55}section{background:#fffdf7;border:1px solid #ded3bd;border-radius:12px;padding:18px;margin:16px 0}button,input,select{font:inherit;padding:10px;border:1px solid #c8b99a;border-radius:6px;background:#fffdf7;color:inherit}button{cursor:pointer}button:hover{background:#eee4cf}.tools{display:flex;flex-wrap:wrap;gap:8px}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:12px}.tile{text-align:left;min-height:120px;padding:14px}.owned{background:#e8dfc8;border-color:#9e8248}.num{font-size:12px;color:#766b55}.mark{float:right}progress{width:100%;accent-color:#a68b51}h2{font-size:20px}label{display:block;margin:8px 0}dialog{border:1px solid #b39a65;border-radius:12px;max-width:90vw;background:#fffdf7}dialog input{width:100%}.muted{font-size:13px;color:#766b55}
+main{max-width:1320px}.grid{grid-template-columns:repeat(auto-fill,minmax(135px,1fr));gap:12px}.tile{padding:8px;display:flex;flex-direction:column;gap:5px;height:100%;text-align:center}.portrait{width:100%;aspect-ratio:5/7;object-fit:contain;display:block;background:#e9e3d6;border-radius:4px}.tile:not(.owned) .portrait{filter:grayscale(1) brightness(.82)}.tile.owned{box-shadow:0 0 0 1px #ad9255}.tile .num{width:100%}.tile:focus-visible{outline:3px solid #a68b51}.missing{display:grid;place-items:center;aspect-ratio:5/7;background:#e9e3d6;color:#766b55;font-size:13px}.tools input{min-width:0;flex:1 1 180px} @media(max-width:600px){main{padding:12px}.grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}.tile{padding:5px;font-size:13px}.tile .num{font-size:11px}.tools select,.tools button{font-size:13px;padding:7px}}
+</style><main><header><small>刀剑乱舞 ONLINE · 国服个人收藏</small><h1>本丸收集簿</h1><small>刀帐记录 · V1.0 在线版</small></header><section><h2 id="stats"></h2><progress id="bar" max="100"></progress><p class="muted">统计基于 Wiki 刀帐，国服实装状态待核实。收藏仅保存在当前浏览器，请定期导出备份。点击卡片切换收藏状态。</p></section><section class="tools"><input id="q" placeholder="搜索刀名或番号"><select id="status"><option value="all">全部状态</option><option value="yes">已收集</option><option value="no">未收集</option></select><select id="form"><option value="all">全部形态</option><option>通常</option><option>极化</option><option>特化</option></select><select id="kind"><option value="all">全部刀种</option></select><select id="school"><option value="all">全部刀派</option></select><select id="rarity"><option value="all">全部稀有度</option></select><button id="bulk" disabled>标记筛选结果为已收集</button><button id="add" hidden>＋ 添加刀帐</button><button id="sync" disabled>导入扫描报告</button><button id="undo" disabled>撤销上次扫描导入</button><button id="export">导出备份</button><button id="import">导入备份</button><input type="file" id="reportFile" accept=".json" hidden><input type="file" id="file" accept=".json" hidden></section><div id="grid" class="grid"></div><p class="muted" id="msg"></p><footer class="muted">非官方个人收藏工具 · 刀帐资料及卡面来源：<a href="https://wiki.biligame.com/djlw/刀帐" target="_blank" rel="noopener noreferrer">刀剑乱舞 BWIKI</a>。卡面权利归原权利人所有。</footer></main><dialog id="dlg"><form id="editor"><h2>添加 / 修改刀帐</h2><label>番号<input id="num" required></label><label>刀名<input id="name" required></label><label>刀种<input id="type" required></label><label>形态<select id="shape"><option>通常</option><option>极化</option><option>特化</option></select></label><label><input id="got" type="checkbox" style="width:auto"> 已收集</label><button type="submit">保存</button> <button type="button" id="cancel">取消</button> <button type="button" id="del">删除</button></form></dialog><script>
+const $=id=>document.getElementById(id), key='honmaru-online-v1';let data=[],editing=-1;
+async function init(){
+ try {
+  const response=await fetch('data/swords.json',{cache:'no-store'});
+  if(!response.ok) throw Error('HTTP '+response.status);
+  const catalog=await response.json();
+  if(!Array.isArray(catalog)||!catalog.every(x=>x&&['num','name','type','shape'].every(k=>typeof x[k]==='string'))||new Set(catalog.map(x=>x.num)).size!==catalog.length) throw Error('数据库格式错误');
+  const old=JSON.parse(localStorage.getItem(key)||'[]');
+  const records=new Map(old.map(x=>[x.num,x.got]));
+  data=catalog.map(x=>({...x,got:records.get(x.num)===true}));
+  for(const [id,field] of [['kind','type'],['school','school'],['rarity','rarity']]){for(const v of [...new Set(data.map(x=>String(x[field]??'')).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'zh-CN',{numeric:true}))){$(id).add(new Option(id==='rarity'?v+' 花':v,v))}} render(); $('sync').disabled=false; $('undo').disabled=!localStorage.getItem(key+'-before-sync'); $('bulk').disabled=false; $('msg').textContent='已读取独立刀帐数据库。国服实装状态待核实。';
+ }catch(e){$('msg').textContent='读取数据库失败：'+e.message; $('stats').textContent='数据库加载失败';}
+}
+function save(){try{localStorage.setItem(key,JSON.stringify(data));$('msg').textContent='已保存到当前浏览器。'}catch(e){$('msg').textContent='本地保存失败，请立即导出备份。'}render()}
+function visible(){let q=$('q').value.trim().toLowerCase();return data.filter(x=>(x.name+x.num+x.type).toLowerCase().includes(q)&&($('status').value==='all'||x.got===($('status').value==='yes'))&&($('form').value==='all'||x.shape===$('form').value)&&($('kind').value==='all'||x.type===$('kind').value)&&($('school').value==='all'||String(x.school)===$('school').value)&&($('rarity').value==='all'||String(x.rarity)===$('rarity').value)).sort((a,b)=>a.num.localeCompare(b.num,undefined,{numeric:true}))}
+function render(){let n=data.filter(x=>x.got).length,p=data.length?100*n/data.length:0;$('stats').textContent=`已收集 ${n} / ${data.length} · ${p.toFixed(1)}%`;$('bar').value=p;$('grid').replaceChildren();const rows=visible();$('bulk').disabled=!rows.some(x=>!x.got);for(const x of rows){let b=document.createElement('button');b.className='tile '+(x.got?'owned':'');b.setAttribute('aria-pressed',String(x.got));b.setAttribute('aria-label',x.name+' '+(x.got?'已收集':'未收集'));let num=document.createElement('div');num.className='num';num.textContent=`No.${x.num}　${x.got?'✓':'○'}`;b.append(num);let img=document.createElement('img');img.className='portrait';img.loading='lazy';img.alt=x.name;img.referrerPolicy='no-referrer';img.src=x.image_url;img.onerror=()=>{let fallback=document.createElement('div');fallback.className='missing';fallback.textContent='图片暂缺';img.replaceWith(fallback)};b.append(img);for(const [txt,cls] of [[x.name,''],[x.type+' · '+x.shape,'num'],[x.got?'已收集':'未收集','num']]){let d=document.createElement('div');d.textContent=txt;d.className=cls;b.append(d)}b.onclick=()=>{x.got=!x.got;save()};$('grid').append(b)}if(!rows.length){$('grid').textContent='没有符合筛选条件的刀帐。'}}
+$('bulk').onclick=()=>{let rows=visible().filter(x=>!x.got);if(rows.length&&confirm(`将筛选结果中 ${rows.length} 条未收集刀帐标记为已收集？`)){rows.forEach(x=>x.got=true);save()}};
+function edit(i){editing=i;let x=data[i]||{num:'',name:'',type:'',shape:'通常',got:false};for(let k of ['num','name','type','shape'])$(k).value=x[k];$('got').checked=x.got;$('del').hidden=i<0;$('dlg').showModal()}$('add').onclick=()=>edit(-1);$('cancel').onclick=()=>$('dlg').close();$('del').onclick=()=>{if(confirm('删除此条目？')){data.splice(editing,1);save();$('dlg').close()}};
+$('editor').onsubmit=e=>{e.preventDefault();let x={};for(let k of ['num','name','type','shape'])x[k]=$(k).value.trim();x.got=$('got').checked;if(data.some((v,i)=>i!==editing&&v.num===x.num)){alert('番号已存在');return}if(editing<0)data.push(x);else data[editing]={...data[editing],...x};save();$('dlg').close()};for(let k of ['q','status','form','kind','school','rarity'])$(k).oninput=render;$('export').onclick=()=>{let u=URL.createObjectURL(new Blob([JSON.stringify({version:1,swords:data},null,2)],{type:'application/json'})),a=document.createElement('a');a.href=u;a.download='honmaru-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};
+$('import').onclick=()=>$('file').click();$('file').onchange=async()=>{try{let v=JSON.parse(await $('file').files[0].text()),a=v.swords;if(v.version!==1||!Array.isArray(a)||!a.every(x=>x&&['num','name','type'].every(k=>typeof x[k]==='string'&&x[k].trim())&&['通常','极化','特化'].includes(x.shape)&&typeof x.got==='boolean')||new Set(a.map(x=>x.num)).size!==a.length)throw Error();if(confirm('导入将更新匹配番号的收藏状态，是否继续？')){const imported=new Map(a.map(x=>[x.num,x.got]));data=data.map(x=>({...x,got:imported.has(x.num)?imported.get(x.num):x.got}));save()}}catch(e){alert('备份格式无效')}finally{$('file').value=''}};
+function validateReport(v, rows){
+ const seen=v?.seen;
+ if(!seen||typeof seen!=='object'||Array.isArray(seen)) throw Error('报告格式错误');
+ for(const k of ['unscanned','conflicts','invalid']) if(!Array.isArray(v[k])||v[k].length) throw Error('报告存在遗漏、冲突或异常：'+k);
+ if(!rows.length||Object.keys(seen).length!==rows.length||!rows.every(x=>Object.hasOwn(seen,x.num)&&typeof seen[x.num]==='boolean')) throw Error('报告与刀帐数据库番号不一致');
+ return seen;
+}
+$('sync').onclick=()=>$('reportFile').click();
+$('reportFile').onchange=async()=>{
+ $('sync').disabled=true;
+ try{
+  const seen=validateReport(JSON.parse(await $('reportFile').files[0].text()),data);
+  const n=data.filter(x=>seen[x.num]).length, old=data.filter(x=>x.got).length;
+  const added=data.filter(x=>!x.got&&seen[x.num]).length, removed=data.filter(x=>x.got&&!seen[x.num]).length;
+  if(!confirm(`当前收藏：${old}/${data.length}\n扫描报告：${n}/${data.length}\n新增点亮：${added}；取消点亮：${removed}\n请核对游戏内数量及报告日期。确认同步？`))return;
+  const next=data.map(x=>({...x,got:seen[x.num]}));
+  localStorage.setItem(key+'-before-sync',JSON.stringify(data));
+  localStorage.setItem(key,JSON.stringify(next));
+  data=next; render(); $('undo').disabled=false;
+  $('msg').textContent=`同步成功：${n}/${data.length}。旧记录已备份，可撤销。`;
+ }catch(e){alert('同步失败：'+e.message);}
+ finally{$('sync').disabled=false;$('reportFile').value='';}
+};
+$('undo').onclick=()=>{
+ try{
+  const old=JSON.parse(localStorage.getItem(key+'-before-sync')||'null');
+  if(!Array.isArray(old))throw Error('没有备份');
+  const map=new Map(old.map(x=>[x.num,x.got]));
+  if(map.size!==data.length||!data.every(x=>typeof map.get(x.num)==='boolean'))throw Error('备份番号不匹配');
+  if(!confirm('恢复上次同步前的收藏状态？同步后的手动修改也会被撤销。'))return;
+  const next=data.map(x=>({...x,got:map.get(x.num)}));
+  localStorage.setItem(key,JSON.stringify(next));data=next;render();
+  $('msg').textContent='已恢复同步前的收藏记录。';
+ }catch(e){alert('恢复失败：'+e.message);}
+};
+
+init();</script></html>
